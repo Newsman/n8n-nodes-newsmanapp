@@ -714,9 +714,13 @@ function buildNewsmanProperties() {
             options: [
                 { name: 'None', value: 'none' },
                 { name: 'Manual', value: 'manual' },
-                { name: 'Brandfetch (stub)', value: 'brandfetch' },
+                {
+                    name: 'NewsMAN Branding',
+                    value: 'brandfetch',
+                },
             ],
             default: 'none',
+            description: 'Calls NewsMAN v2 list.getProp with prop_name=branding using this node’s User ID / API Key and List ID, then picks one banners[] entry at random.',
             displayOptions: {
                 show: { operation: ['scheduleAutomatedNewsletter'] },
             },
@@ -742,32 +746,6 @@ function buildNewsmanProperties() {
                 show: {
                     operation: ['scheduleAutomatedNewsletter'],
                     bannerSource: ['manual'],
-                },
-            },
-        },
-        {
-            displayName: 'Brandfetch Site URL',
-            name: 'brandfetchSiteUrl',
-            type: 'string',
-            default: '',
-            placeholder: 'https://www.example.com',
-            displayOptions: {
-                show: {
-                    operation: ['scheduleAutomatedNewsletter'],
-                    bannerSource: ['brandfetch'],
-                },
-            },
-        },
-        {
-            displayName: 'Brandfetch Headers JSON',
-            name: 'brandfetchHeadersJson',
-            type: 'json',
-            default: '{}',
-            description: 'Placeholder for auth/custom headers (wired later).',
-            displayOptions: {
-                show: {
-                    operation: ['scheduleAutomatedNewsletter'],
-                    bannerSource: ['brandfetch'],
                 },
             },
         },

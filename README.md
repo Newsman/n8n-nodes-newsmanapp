@@ -140,7 +140,10 @@ Typical setup:
    - **Preview & Send Test**: same as preview, then `newsletter.sendTest` to **Test Emails** (comma-separated; uses this node's client credentials)
    - **Schedule Newsletter**: full create + schedule + optional confirm
 6. For schedule mode, choose **Post-Schedule Action**: None / Send Confirm Email / Confirm via API
-7. Banner: None, Manual (`banner_src` / `banner_url`), or Brandfetch stub
+7. Banner: None, Manual (`banner_src` / `banner_url`), or **NewsMAN Branding** — calls
+   `GET https://api.newsman.app/v2/list/getProp?list_id=…&prop_name=branding` with this node’s
+   NewsMAN credentials (Bearer), then picks one entry from the branding `banners[]`
+   (`src` / `href`) array at random.
 
 `Shuffle Products` is optional (default off). `Max Products Per Group` defaults to 6; use `0` for no limit.
 

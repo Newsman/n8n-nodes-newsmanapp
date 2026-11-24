@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Newsman = void 0;
 const descriptionProperties_1 = require("./descriptionProperties");
+const branding_1 = require("./helpers/branding");
 const cdn_1 = require("./helpers/cdn");
 const internalOps_1 = require("./helpers/internalOps");
 const json_1 = require("./helpers/json");
@@ -548,6 +549,7 @@ async function runAutomatedNewsletter(ctx) {
             : {}),
     };
     const productCounts = {};
+    let brandingBanners;
     for (const [key, groupId] of Object.entries(productGroupsMap)) {
         const productsRaw = await ctx.newsmanRequest({
             endpoint: 'feeds',
@@ -608,44 +610,42 @@ async function runAutomatedNewsletter(ctx) {
         compileParams.banner_url = bannerUrl;
     }
     else if (bannerSource === 'brandfetch') {
-        const siteUrl = this.getNodeParameter('brandfetchSiteUrl', i);
-        const headers = (0, json_1.parseJson)(this.getNodeParameter('brandfetchHeadersJson', i, '{}'), 'brandfetchHeadersJson') ?? {};
-        if (!siteUrl?.trim()) {
-            const msg = `${label}: brandfetch site URL missing for NL ${subject}`;
-            await ctx.maybeTeamAlert(i, msg);
-            throw new Error(msg);
-        }
+        // NewsMAN v2 list.getProp?prop_name=branding via the same Bearer credentials
+        // as the rest of this node. Value "brandfetch" kept for saved-workflow compat.
         let brandResponse;
         try {
-            brandResponse = await this.helpers.httpRequest({
-                method: 'GET',
-                url: 'https://bftch.newsmanapp.com/api/brand',
-                qs: { url: siteUrl },
-                headers: typeof headers === 'object' && headers ? headers : {},
-                json: true,
+            brandResponse = await ctx.newsmanRequest({
+                endpoint: 'list',
+                method: 'getProp',
+                httpMethod: 'GET',
+                qs: {
+                    list_id: listId,
+                    prop_name: branding_1.BRANDING_PROP_NAME,
+                },
             });
         }
         catch (error) {
-            const msg = `${label}: brandfetch failed for NL ${subject}: ${error instanceof Error ? error.message : String(error)}`;
+            const msg = `${label}: list.getProp(branding) failed for NL ${subject}: ${error instanceof Error ? error.message : String(error)}`;
             await ctx.maybeTeamAlert(i, msg);
             throw new Error(msg);
         }
-        const brand = ctx.unwrap(brandResponse) ?? brandResponse;
-        let bannerSrc = brand?.banner_src ||
-            brand?.src ||
-            brand?.image ||
-            brand?.banner?.src ||
-            '';
-        const bannerUrl = brand?.banner_url ||
-            brand?.href ||
-            brand?.url ||
-            brand?.banner?.href ||
-            siteUrl;
-        if (!bannerSrc) {
-            const msg = `${label}: brandfetch returned no banner image for NL ${subject}`;
+        const brandRaw = ctx.unwrap(brandResponse) ?? brandResponse;
+        if (brandRaw && typeof brandRaw === 'object' && brandRaw.err) {
+            const msg = `${label}: list.getProp(branding) error for NL ${subject}: ${brandRaw.message || brandRaw.code || 'unknown error'}`;
             await ctx.maybeTeamAlert(i, msg);
             throw new Error(msg);
         }
+        const brand = (0, branding_1.unwrapBrandingPayload)(brandRaw);
+        const banners = (0, branding_1.extractBrandingBanners)(brand);
+        const picked = (0, branding_1.pickBrandingBanner)(banners);
+        if (!picked?.src) {
+            const msg = `${label}: list.getProp(branding) returned no banners for NL ${subject}`;
+            await ctx.maybeTeamAlert(i, msg);
+            throw new Error(msg);
+        }
+        let bannerSrc = picked.src;
+        // extractBrandingBanners already falls back empty href → branding.website.
+        const bannerUrl = picked.href || website || '';
         if (rewriteImagesViaCdn && website?.trim()) {
             const bannerImageResizeMode = this.getNodeParameter('bannerImageResizeMode', i, 'none');
             const bannerImageWidth = this.getNodeParameter('bannerImageWidth', i, 0);
@@ -661,6 +661,7 @@ async function runAutomatedNewsletter(ctx) {
         }
         compileParams.banner_src = bannerSrc;
         compileParams.banner_url = bannerUrl;
+        brandingBanners = banners;
     }
     const parsed = await ctx.newsmanRequest({
         endpoint: 'draft',
@@ -686,6 +687,13 @@ async function runAutomatedNewsletter(ctx) {
             draft_id: draftId,
             list_id: listId,
             parsed: parsedData,
+            ...(compileParams.banner_src
+                ? {
+                    banner_src: compileParams.banner_src,
+                    banner_url: compileParams.banner_url,
+                }
+                : {}),
+            ...(brandingBanners ? { branding_banners: brandingBanners } : {}),
         };
         if (isSendTest) {
             const emails = (0, json_1.parseEmailList)(this.getNodeParameter('testEmails', i), 'Test Emails');
@@ -781,6 +789,13 @@ async function runAutomatedNewsletter(ctx) {
         product_counts: productCounts,
         draft_id: draftId,
         list_id: listId,
+        ...(compileParams.banner_src
+            ? {
+                banner_src: compileParams.banner_src,
+                banner_url: compileParams.banner_url,
+            }
+            : {}),
+        ...(brandingBanners ? { branding_banners: brandingBanners } : {}),
     };
     if (includeHtml) {
         output.html = html;

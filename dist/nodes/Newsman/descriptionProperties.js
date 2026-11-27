@@ -2,7 +2,6 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.buildNewsmanProperties = buildNewsmanProperties;
 const cdn_1 = require("./helpers/cdn");
-const internalOps_1 = require("./helpers/internalOps");
 const resizeModeOptions = [
     { name: 'None', value: 'none' },
     { name: 'Width (Preserve Ratio)', value: 'widthPreserve' },
@@ -11,7 +10,6 @@ const resizeModeOptions = [
     { name: 'Exact + Trim (pr=t)', value: 'exactTrim' },
 ];
 function buildNewsmanProperties() {
-    const internal = (0, internalOps_1.isInternalOpsEnabled)();
     const operationOptions = [
         { name: 'Get Lists', value: 'getLists' },
         { name: 'Get Subscriber', value: 'getSubscriberByEmail' },
@@ -815,17 +813,5 @@ function buildNewsmanProperties() {
             },
         },
     ];
-    if (internal) {
-        properties.push({
-            displayName: 'Team Alerts On Failure',
-            name: 'teamAlertsOnFailure',
-            type: 'boolean',
-            default: true,
-            description: 'Send Rocket.Chat alert via NewsMAN Team Alerts credentials when the automated newsletter fails.',
-            displayOptions: {
-                show: { operation: ['scheduleAutomatedNewsletter'] },
-            },
-        });
-    }
     return properties;
 }

@@ -1,5 +1,4 @@
 import {
-  ICredentialDataDecryptedObject,
   IExecuteFunctions,
   INodeExecutionData,
   INodeType,
@@ -13,10 +12,6 @@ import {
   unwrapBrandingPayload,
 } from './helpers/branding';
 import { buildStandardCdnUrl, CdnResizeMode } from './helpers/cdn';
-import {
-  isInternalOpsEnabled,
-  sendTeamChatAlert,
-} from './helpers/internalOps';
 import { parseEmailList, parseJson } from './helpers/json';
 import { normalizeProductGroup } from './helpers/products';
 
@@ -38,14 +33,6 @@ export class Newsman implements INodeType {
         name: 'newsmanApi',
         required: true,
       },
-      ...(isInternalOpsEnabled()
-        ? [
-            {
-              name: 'newsmanTeamAlerts',
-              required: false,
-            },
-          ]
-        : []),
     ],
     properties: buildNewsmanProperties(),
   };
@@ -82,49 +69,12 @@ export class Newsman implements INodeType {
       });
     };
 
-    const maybeTeamAlert = async (
-      itemIndex: number,
-      message: string,
-    ): Promise<void> => {
-      if (!isInternalOpsEnabled()) return;
-      let alertsOn = false;
-      try {
-        alertsOn = this.getNodeParameter(
-          'teamAlertsOnFailure',
-          itemIndex,
-          true,
-        ) as boolean;
-      } catch {
-        alertsOn = false;
-      }
-      if (!alertsOn) return;
-
-      let teamCreds: ICredentialDataDecryptedObject | undefined;
-      try {
-        teamCreds = await this.getCredentials('newsmanTeamAlerts');
-      } catch {
-        return;
-      }
-      if (!teamCreds?.chatWebhookUrl) return;
-
-      await sendTeamChatAlert(
-        (opts) => this.helpers.httpRequest(opts),
-        {
-          chatWebhookUrl: String(teamCreds.chatWebhookUrl || ''),
-          chatChannel: String(teamCreds.chatChannel || ''),
-          chatUsername: String(teamCreds.chatUsername || ''),
-        },
-        message,
-      );
-    };
-
     for (let i = 0; i < items.length; i++) {
       const operation = this.getNodeParameter('operation', i);
 
       let response;
 
-      try {
-        if (operation === 'getLists') {
+      if (operation === 'getLists') {
           response = await newsmanRequest({
             endpoint: 'list',
             method: 'all',
@@ -616,18 +566,9 @@ export class Newsman implements INodeType {
             itemIndex: i,
             newsmanRequest,
             unwrap,
-            maybeTeamAlert,
           });
-        } else {
-          throw new Error(`Unsupported operation: ${operation}`);
-        }
-      } catch (error) {
-        if (operation === 'scheduleAutomatedNewsletter') {
-          const errMsg =
-            error instanceof Error ? error.message : String(error);
-          await maybeTeamAlert(i, `Auto NL failure: ${errMsg}`);
-        }
-        throw error;
+      } else {
+        throw new Error(`Unsupported operation: ${operation}`);
       }
 
       returnData.push(unwrap(response));
@@ -649,7 +590,6 @@ async function runAutomatedNewsletter(
       body?: Record<string, any>;
     }) => Promise<any>;
     unwrap: (value: any) => any;
-    maybeTeamAlert: (itemIndex: number, message: string) => Promise<void>;
   },
 ): Promise<Record<string, any>> {
   const i = ctx.itemIndex;
@@ -787,9 +727,9 @@ async function runAutomatedNewsletter(
     });
 
     if (normalized.length < 1) {
-      const msg = `${label}: insufficient products for group '${key}' (id ${groupId}) for NL ${subject}`;
-      await ctx.maybeTeamAlert(i, msg);
-      throw new Error(msg);
+      throw new Error(
+        `${label}: insufficient products for group '${key}' (id ${groupId}) for NL ${subject}`,
+      );
     }
 
     compileParams[key] = normalized;
@@ -800,9 +740,7 @@ async function runAutomatedNewsletter(
     let bannerSrc = this.getNodeParameter('bannerSrc', i) as string;
     const bannerUrl = this.getNodeParameter('bannerUrl', i) as string;
     if (!bannerSrc?.trim() || !bannerUrl?.trim()) {
-      const msg = `${label}: banner src/url missing for NL ${subject}`;
-      await ctx.maybeTeamAlert(i, msg);
-      throw new Error(msg);
+      throw new Error(`${label}: banner src/url missing for NL ${subject}`);
     }
     if (rewriteImagesViaCdn && website?.trim()) {
       const bannerImageResizeMode = this.getNodeParameter(
@@ -846,29 +784,29 @@ async function runAutomatedNewsletter(
         },
       });
     } catch (error) {
-      const msg = `${label}: list.getProp(branding) failed for NL ${subject}: ${
-        error instanceof Error ? error.message : String(error)
-      }`;
-      await ctx.maybeTeamAlert(i, msg);
-      throw new Error(msg);
+      throw new Error(
+        `${label}: list.getProp(branding) failed for NL ${subject}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
 
     const brandRaw = ctx.unwrap(brandResponse) ?? brandResponse;
     if (brandRaw && typeof brandRaw === 'object' && brandRaw.err) {
-      const msg = `${label}: list.getProp(branding) error for NL ${subject}: ${
-        brandRaw.message || brandRaw.code || 'unknown error'
-      }`;
-      await ctx.maybeTeamAlert(i, msg);
-      throw new Error(msg);
+      throw new Error(
+        `${label}: list.getProp(branding) error for NL ${subject}: ${
+          brandRaw.message || brandRaw.code || 'unknown error'
+        }`,
+      );
     }
 
     const brand = unwrapBrandingPayload(brandRaw);
     const banners = extractBrandingBanners(brand);
     const picked = pickBrandingBanner(banners);
     if (!picked?.src) {
-      const msg = `${label}: list.getProp(branding) returned no banners for NL ${subject}`;
-      await ctx.maybeTeamAlert(i, msg);
-      throw new Error(msg);
+      throw new Error(
+        `${label}: list.getProp(branding) returned no banners for NL ${subject}`,
+      );
     }
 
     let bannerSrc = picked.src;

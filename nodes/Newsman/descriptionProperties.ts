@@ -1,6 +1,5 @@
 import { INodeProperties } from 'n8n-workflow';
 import { DEFAULT_CDN_BASE_URL } from './helpers/cdn';
-import { isInternalOpsEnabled } from './helpers/internalOps';
 
 const resizeModeOptions = [
   { name: 'None', value: 'none' },
@@ -11,8 +10,6 @@ const resizeModeOptions = [
 ];
 
 export function buildNewsmanProperties(): INodeProperties[] {
-  const internal = isInternalOpsEnabled();
-
   const operationOptions = [
     { name: 'Get Lists', value: 'getLists' },
     { name: 'Get Subscriber', value: 'getSubscriberByEmail' },
@@ -834,20 +831,6 @@ export function buildNewsmanProperties(): INodeProperties[] {
       },
     },
   ];
-
-  if (internal) {
-    properties.push({
-      displayName: 'Team Alerts On Failure',
-      name: 'teamAlertsOnFailure',
-      type: 'boolean',
-      default: true,
-      description:
-        'Send Rocket.Chat alert via NewsMAN Team Alerts credentials when the automated newsletter fails.',
-      displayOptions: {
-        show: { operation: ['scheduleAutomatedNewsletter'] },
-      },
-    });
-  }
 
   return properties;
 }

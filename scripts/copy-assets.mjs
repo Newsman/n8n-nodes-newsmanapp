@@ -11,6 +11,10 @@ const copies = [
     from: resolve(root, 'nodes', 'Newsman', 'newsman.icon.png'),
     to: resolve(root, 'dist', 'nodes', 'Newsman', 'newsman.icon.png'),
   },
+  {
+    from: resolve(root, 'nodes', 'Newsman', 'Newsman.node.json'),
+    to: resolve(root, 'dist', 'nodes', 'Newsman', 'Newsman.node.json'),
+  },
 ];
 
 for (const item of copies) {

@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-newsmanapp",
   "homepage": "https://github.com/Newsman/n8n-nodes-newsmanapp#readme",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "NewsMAN community node for n8n",
   "main": "index.js",
   "files": [
@@ -17,7 +17,8 @@
     "copy:assets": "node scripts/copy-assets.mjs",
     "lint": "node ./node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
     "dev": "npm run build",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "lint:community": "n8n-node lint"
   },
   "keywords": [
     "n8n-community-node-package",
@@ -40,7 +41,7 @@
     "n8n-workflow": "*"
   },
   "devDependencies": {
-    "@n8n/node-cli": "^0.23.1",
+    "@n8n/node-cli": "^0.58.8",
     "@types/node": "^25.5.0",
     "n8n-workflow": "^2.13.0",
     "typescript": "^6.0.2"
@@ -48,8 +49,7 @@
   "n8n": {
     "n8nNodesApiVersion": 1,
     "credentials": [
-      "dist/credentials/NewsmanApi.credentials.js",
-      "dist/credentials/NewsmanTeamAlerts.credentials.js"
+      "dist/credentials/NewsmanApi.credentials.js"
     ],
     "nodes": [
       "dist/nodes/Newsman/Newsman.node.js"

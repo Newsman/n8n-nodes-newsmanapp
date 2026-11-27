@@ -18,7 +18,7 @@
     "lint": "node ./node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
     "dev": "npm run build",
     "prepack": "npm run build",
-    "lint:community": "n8n-node lint"
+    "lint:community": "npx --yes @n8n/node-cli@latest lint"
   },
   "keywords": [
     "n8n-community-node-package",
@@ -41,7 +41,7 @@
     "n8n-workflow": "*"
   },
   "devDependencies": {
-    "@n8n/node-cli": "^0.58.8",
+    "@n8n/node-cli": "^0.23.1",
     "@types/node": "^25.5.0",
     "n8n-workflow": "^2.13.0",
     "typescript": "^6.0.2"

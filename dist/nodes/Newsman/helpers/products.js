@@ -20,9 +20,10 @@ function shuffleArray(items) {
 }
 function normalizeProductGroup(products, options = {}) {
     const titleWordLimit = options.titleWordLimit ?? 8;
-    let normalized = (Array.isArray(products) ? products : []).map((pp) => {
+    let normalized = (Array.isArray(products) ? products : []).map((raw) => {
+        const pp = raw && typeof raw === 'object' ? raw : {};
         const item = { ...pp };
-        item.url = pp?.product_url ?? pp?.url ?? null;
+        item.url = pp.product_url ?? pp.url ?? null;
         if (item.title && titleWordLimit > 0) {
             const words = String(item.title).trim().split(/\s+/).filter(Boolean);
             if (words.length > titleWordLimit) {
@@ -39,17 +40,19 @@ function normalizeProductGroup(products, options = {}) {
                 height: options.imageHeight,
             });
         }
-        const currency = pp?.currency ?? '';
-        if (pp?.price !== null && pp?.price !== undefined && pp?.price !== '') {
+        const currency = pp.currency ? String(pp.currency) : '';
+        if (pp.price !== null && pp.price !== undefined && pp.price !== '') {
             item.price_new = `${pp.price}${currency ? ` ${currency}` : ''}`;
         }
-        else if (pp?.price_new !== null && pp?.price_new !== undefined) {
+        else if (pp.price_new !== null && pp.price_new !== undefined) {
             item.price_new = `${pp.price_new}${currency ? ` ${currency}` : ''}`;
         }
-        if (pp?.price_new == pp?.price_old) {
+        if (pp.price_new == pp.price_old) {
             item.price_old = null;
         }
-        else if (pp?.price_old !== null && pp?.price_old !== undefined && pp?.price_old !== '') {
+        else if (pp.price_old !== null &&
+            pp.price_old !== undefined &&
+            pp.price_old !== '') {
             item.price_old = `${pp.price_old}${currency ? ` ${currency}` : ''}`;
         }
         return item;

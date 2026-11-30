@@ -70,7 +70,7 @@ export function buildStandardCdnUrl(options: BuildCdnUrlOptions): string {
   host = stripWww(host);
 
   const hash = createHash('md5').update(`Newsman${host}`).digest('hex').slice(0, 5);
-  let cdn = `${cdnBase.replace(/\/$/, '')}/${hash}/${img.replace(/^\//, '')}`;
+  const cdn = `${cdnBase.replace(/\/$/, '')}/${hash}/${img.replace(/^\//, '')}`;
 
   const resizeMode = options.resizeMode || 'none';
   const query = buildResizeQuery(resizeMode, options.width, options.height);

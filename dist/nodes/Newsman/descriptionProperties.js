@@ -7,7 +7,7 @@ const resizeModeOptions = [
     { name: 'Width (Preserve Ratio)', value: 'widthPreserve' },
     { name: 'Height (Preserve Ratio)', value: 'heightPreserve' },
     { name: 'Exact Width + Height', value: 'exact' },
-    { name: 'Exact + Trim (pr=t)', value: 'exactTrim' },
+    { name: 'Exact + Trim (PR=T)', value: 'exactTrim' },
 ];
 function buildNewsmanProperties() {
     const operationOptions = [
@@ -108,7 +108,7 @@ function buildNewsmanProperties() {
             name: 'productGroupId',
             type: 'string',
             default: '',
-            placeholder: 'e.g. paste product group / sub-feed id',
+            placeholder: 'e.g. paste product group / sub-feed ID',
             displayOptions: {
                 show: {
                     operation: ['getProductGroup', 'getProductGroupProducts'],
@@ -241,7 +241,7 @@ function buildNewsmanProperties() {
             name: 'segmentIdsJson',
             type: 'json',
             default: '[]',
-            description: 'Array of segment ids, e.g. [123, 456]',
+            description: 'Array of segment IDs, e.g. [123, 456]',
             displayOptions: {
                 show: {
                     operation: ['setNewsletterSegments'],
@@ -253,7 +253,7 @@ function buildNewsmanProperties() {
             name: 'segmentIdsJsonAutomated',
             type: 'json',
             default: '[]',
-            description: 'Optional array of segment ids, e.g. [123, 456]',
+            description: 'Optional array of segment IDs, e.g. [123, 456]',
             displayOptions: {
                 show: {
                     operation: ['scheduleAutomatedNewsletter'],
@@ -502,12 +502,12 @@ function buildNewsmanProperties() {
                 {
                     name: 'Preview & Send Test',
                     value: 'sendTest',
-                    description: 'Same as preview, then send the HTML as a test via newsletter.sendTest to the given address(es).',
+                    description: 'Same as preview, then send the HTML as a test via newsletter.sendTest to the given address(es)',
                 },
                 {
                     name: 'Schedule Newsletter',
                     value: 'schedule',
-                    description: 'Full flow: parse draft, create newsletter, schedule, optional confirm.',
+                    description: 'Full flow: parse draft, create newsletter, schedule, optional confirm',
                 },
             ],
             default: 'preview',
@@ -553,7 +553,7 @@ function buildNewsmanProperties() {
             name: 'testText',
             type: 'string',
             default: '',
-            description: 'Plain-text alternative (can be empty string).',
+            description: 'Plain-text alternative (can be empty string)',
             displayOptions: {
                 show: { operation: ['sendNewsletterTest'] },
             },
@@ -573,7 +573,7 @@ function buildNewsmanProperties() {
             name: 'subjectsJson',
             type: 'json',
             default: '["Newsletter subject A", "Newsletter subject B"]',
-            description: 'Array of subject strings; one is picked at random.',
+            description: 'Array of subject strings; one is picked at random',
             displayOptions: {
                 show: { operation: ['scheduleAutomatedNewsletter'] },
             },
@@ -592,7 +592,7 @@ function buildNewsmanProperties() {
             name: 'maxProductsPerGroup',
             type: 'number',
             default: 6,
-            description: '0 = no limit (keep all products from the group).',
+            description: '0 = no limit (keep all products from the group)',
             displayOptions: {
                 show: { operation: ['scheduleAutomatedNewsletter'] },
             },
@@ -612,7 +612,7 @@ function buildNewsmanProperties() {
             type: 'string',
             default: '',
             placeholder: 'e.g. petselect.ro',
-            description: 'Site host used when rewriting product/banner images via CDN.',
+            description: 'Site host used when rewriting product/banner images via CDN',
             displayOptions: {
                 show: { operation: ['scheduleAutomatedNewsletter'] },
             },
@@ -679,7 +679,7 @@ function buildNewsmanProperties() {
             name: 'scheduleDelayMinutes',
             type: 'number',
             default: 3,
-            description: 'Used when Schedule Time (UTC) is empty.',
+            description: 'Used when Schedule Time (UTC) is empty',
             displayOptions: {
                 show: {
                     operation: ['scheduleAutomatedNewsletter'],
@@ -718,7 +718,7 @@ function buildNewsmanProperties() {
                 },
             ],
             default: 'none',
-            description: 'Calls NewsMAN v2 list.getProp with prop_name=branding using this node’s User ID / API Key and List ID, then picks one banners[] entry at random.',
+            description: 'Calls NewsMAN v2 list.getProp with prop_name=branding using this node’s User ID / API Key and List ID, then picks one banners[] entry at random',
             displayOptions: {
                 show: { operation: ['scheduleAutomatedNewsletter'] },
             },
@@ -794,7 +794,7 @@ function buildNewsmanProperties() {
             name: 'extraCompileParamsJson',
             type: 'json',
             default: '{}',
-            description: 'Merged into Handlebars params (does not replace product groups).',
+            description: 'Merged into Handlebars params (does not replace product groups)',
             displayOptions: {
                 show: { operation: ['scheduleAutomatedNewsletter'] },
             },
@@ -804,7 +804,7 @@ function buildNewsmanProperties() {
             name: 'includeHtml',
             type: 'boolean',
             default: false,
-            description: 'When scheduling, also return the generated HTML. Preview mode always returns HTML.',
+            description: 'Whether to also return the generated HTML when scheduling. Preview mode always returns HTML.',
             displayOptions: {
                 show: {
                     operation: ['scheduleAutomatedNewsletter'],

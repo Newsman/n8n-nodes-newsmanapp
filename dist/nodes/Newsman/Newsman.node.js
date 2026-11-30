@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Newsman = void 0;
+const n8n_workflow_1 = require("n8n-workflow");
 const descriptionProperties_1 = require("./descriptionProperties");
 const branding_1 = require("./helpers/branding");
 const cdn_1 = require("./helpers/cdn");
@@ -12,13 +13,18 @@ class Newsman {
         name: 'newsman',
         group: ['transform'],
         version: 1,
+        subtitle: '={{$parameter["operation"]}}',
         description: 'Interact with NewsMAN API',
-        icon: 'file:newsman.icon.png',
+        icon: {
+            light: 'file:newsman.icon.svg',
+            dark: 'file:newsman.icon.dark.svg',
+        },
         defaults: {
             name: 'NewsMAN',
         },
-        inputs: ['main'],
-        outputs: ['main'],
+        usableAsTool: true,
+        inputs: [n8n_workflow_1.NodeConnectionTypes.Main],
+        outputs: [n8n_workflow_1.NodeConnectionTypes.Main],
         credentials: [
             {
                 name: 'newsmanApi',
@@ -31,7 +37,20 @@ class Newsman {
         const credentials = await this.getCredentials('newsmanApi');
         const items = this.getInputData();
         const returnData = [];
-        const unwrap = (axiosResponse) => axiosResponse?.data ?? axiosResponse;
+        const unwrap = (axiosResponse) => {
+            if (axiosResponse &&
+                typeof axiosResponse === 'object' &&
+                'data' in axiosResponse) {
+                return axiosResponse.data ?? axiosResponse;
+            }
+            return axiosResponse;
+        };
+        const toDataObject = (value) => {
+            if (value && typeof value === 'object' && !Array.isArray(value)) {
+                return value;
+            }
+            return { data: value };
+        };
         const baseUrl = 'https://api.newsman.app/v2/';
         const authToken = `${credentials.userId}-${credentials.apiKey}`;
         const newsmanRequest = async (options) => {
@@ -96,14 +115,14 @@ class Newsman {
                     httpMethod: 'GET',
                     qs: { list_id: listId, email },
                 });
-                const subscriber = Array.isArray(subscriberResponse)
+                const subscriber = (Array.isArray(subscriberResponse)
                     ? subscriberResponse[0]
-                    : subscriberResponse;
+                    : subscriberResponse);
                 const subscriberId = subscriber?.subscriber_id ??
                     subscriber?.subscriberId ??
                     subscriber?.id;
                 if (!subscriberId) {
-                    throw new Error(`Could not resolve subscriber_id for email '${email}' in list '${listId}'`);
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), `Could not resolve subscriber_id for email '${email}' in list '${listId}'`);
                 }
                 const addResponse = await newsmanRequest({
                     endpoint: 'segment',
@@ -125,7 +144,7 @@ class Newsman {
                 const propsJson = this.getNodeParameter('propsJson', i);
                 const firstname = firstnameRaw?.trim() ? firstnameRaw : null;
                 const lastname = lastnameRaw?.trim() ? lastnameRaw : null;
-                const props = (0, json_1.parseJson)(propsJson, 'propsJson');
+                const props = (0, json_1.parseJson)(propsJson, 'propsJson', this.getNode());
                 response = await newsmanRequest({
                     endpoint: 'subscriber',
                     method: 'saveSubscribe',
@@ -156,7 +175,7 @@ class Newsman {
                     'fromExpression',
                 ];
                 if (!allowedSources.includes(recipientsSourceRaw)) {
-                    throw new Error('Recipients Source was not saved as a valid mode (often caused by using an expression on the dropdown). Clear the field, pick "From Previous Items" and connect the upstream node, or pick "From Expression (JSON Array)" and set the array there.');
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), 'Recipients Source was not saved as a valid mode (often caused by using an expression on the dropdown). Clear the field, pick "From Previous Items" and connect the upstream node, or pick "From Expression (JSON Array)" and set the array there.');
                 }
                 const recipientsSource = recipientsSourceRaw;
                 if ((recipientsSource === 'fromInputItems' ||
@@ -177,17 +196,17 @@ class Newsman {
                     subject: messageSubject,
                     html: messageHtml,
                 };
-                const params = (0, json_1.parseJson)(paramsJson, 'paramsJson');
+                const params = (0, json_1.parseJson)(paramsJson, 'paramsJson', this.getNode());
                 let recipients = null;
                 if (recipientsSource === 'fromInputItems') {
                     const emailField = this.getNodeParameter('recipientEmailField', i);
                     const nameField = this.getNodeParameter('recipientNameField', i);
                     const paramsField = this.getNodeParameter('recipientParamsField', i);
                     recipients = items.map((item, itemIndex) => {
-                        const row = item.json ?? {};
+                        const row = (item.json ?? {});
                         const email = row[emailField];
                         if (!email) {
-                            throw new Error(`Missing recipient email at input item ${itemIndex} using field '${emailField}'`);
+                            throw new n8n_workflow_1.NodeOperationError(this.getNode(), `Missing recipient email at input item ${itemIndex} using field '${emailField}'`);
                         }
                         const recipient = { email };
                         if (nameField && row[nameField] !== undefined) {
@@ -201,28 +220,28 @@ class Newsman {
                 }
                 else if (recipientsSource === 'fromExpression') {
                     const recipientsExpression = this.getNodeParameter('recipientsExpression', i);
-                    recipients = (0, json_1.parseJson)(recipientsExpression, 'recipientsExpression');
+                    recipients = (0, json_1.parseJson)(recipientsExpression, 'recipientsExpression', this.getNode());
                 }
                 else {
                     const recipientsJson = this.getNodeParameter('recipientsJson', i);
-                    recipients = (0, json_1.parseJson)(recipientsJson, 'recipientsJson');
+                    recipients = (0, json_1.parseJson)(recipientsJson, 'recipientsJson', this.getNode());
                 }
                 if (!message.from_name ||
                     !message.from_email ||
                     !message.subject ||
                     !message.html) {
-                    throw new Error('messageSend requires From Name, From Email, Subject, and HTML');
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), 'messageSend requires From Name, From Email, Subject, and HTML');
                 }
                 if (recipients === null) {
-                    throw new Error('Recipients must be a valid JSON array');
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), 'Recipients must be a valid JSON array');
                 }
                 if (!Array.isArray(recipients)) {
-                    throw new Error('Recipients must be an array of objects with at least "email"');
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), 'Recipients must be an array of objects with at least "email"');
                 }
                 const body = {
                     list_id: listId,
                     message,
-                    recipients,
+                    recipients: recipients,
                     params: params ?? null,
                 };
                 if (accountId?.trim())
@@ -261,7 +280,7 @@ class Newsman {
                 const propsJson = this.getNodeParameter('smsPropsJson', i);
                 const firstname = firstnameRaw?.trim() ? firstnameRaw : null;
                 const lastname = lastnameRaw?.trim() ? lastnameRaw : null;
-                const props = (0, json_1.parseJson)(propsJson, 'smsPropsJson');
+                const props = (0, json_1.parseJson)(propsJson, 'smsPropsJson', this.getNode());
                 const smsSaveSubscribeResponse = await newsmanRequest({
                     endpoint: 'sms',
                     method: 'saveSubscribe',
@@ -317,7 +336,7 @@ class Newsman {
             else if (operation === 'getProductGroupProducts') {
                 const listId = this.getNodeParameter('listId', i);
                 const productGroupId = this.getNodeParameter('productGroupId', i);
-                const feedOptions = (0, json_1.parseJson)(this.getNodeParameter('feedOptionsJson', i), 'feedOptionsJson') ?? {};
+                const feedOptions = (0, json_1.parseJson)(this.getNodeParameter('feedOptionsJson', i), 'feedOptionsJson', this.getNode()) ?? {};
                 response = await newsmanRequest({
                     endpoint: 'feeds',
                     method: 'getProductGroupProducts',
@@ -342,7 +361,7 @@ class Newsman {
             else if (operation === 'parseDraftHandlebars') {
                 const listId = this.getNodeParameter('listId', i);
                 const draftId = this.getNodeParameter('draftId', i);
-                const compileParams = (0, json_1.parseJson)(this.getNodeParameter('compileParamsJson', i), 'compileParamsJson') ?? {};
+                const compileParams = (0, json_1.parseJson)(this.getNodeParameter('compileParamsJson', i), 'compileParamsJson', this.getNode()) ?? {};
                 response = await newsmanRequest({
                     endpoint: 'draft',
                     method: 'getParseDraftHTMLHandlebars',
@@ -358,7 +377,7 @@ class Newsman {
                 const listId = this.getNodeParameter('listId', i);
                 const html = this.getNodeParameter('newsletterHtml', i);
                 const textRaw = this.getNodeParameter('newsletterText', i);
-                const newsletterProps = (0, json_1.parseJson)(this.getNodeParameter('newsletterPropsJson', i), 'newsletterPropsJson') ?? {};
+                const newsletterProps = (0, json_1.parseJson)(this.getNodeParameter('newsletterPropsJson', i), 'newsletterPropsJson', this.getNode()) ?? {};
                 const text = textRaw?.trim() ? textRaw : false;
                 const created = await newsmanRequest({
                     endpoint: 'newsletter',
@@ -410,9 +429,9 @@ class Newsman {
             }
             else if (operation === 'setNewsletterSegments') {
                 const newsletterId = this.getNodeParameter('newsletterId', i);
-                const segmentIds = (0, json_1.parseJson)(this.getNodeParameter('segmentIdsJson', i), 'segmentIdsJson') ?? [];
+                const segmentIds = (0, json_1.parseJson)(this.getNodeParameter('segmentIdsJson', i), 'segmentIdsJson', this.getNode()) ?? [];
                 if (!Array.isArray(segmentIds)) {
-                    throw new Error('Segment IDs JSON must be an array');
+                    throw new n8n_workflow_1.NodeOperationError(this.getNode(), 'Segment IDs JSON must be an array');
                 }
                 response = await newsmanRequest({
                     endpoint: 'newsletter',
@@ -426,7 +445,7 @@ class Newsman {
             }
             else if (operation === 'sendNewsletterTest') {
                 const listId = this.getNodeParameter('listId', i);
-                const emails = (0, json_1.parseEmailList)(this.getNodeParameter('testEmails', i), 'Test Emails');
+                const emails = (0, json_1.parseEmailList)(this.getNodeParameter('testEmails', i), 'Test Emails', this.getNode());
                 const subject = this.getNodeParameter('testSubject', i);
                 const html = this.getNodeParameter('testHtml', i);
                 const text = this.getNodeParameter('testText', i, '');
@@ -451,9 +470,9 @@ class Newsman {
                 });
             }
             else {
-                throw new Error(`Unsupported operation: ${operation}`);
+                throw new n8n_workflow_1.NodeOperationError(this.getNode(), `Unsupported operation: ${operation}`);
             }
-            returnData.push(unwrap(response));
+            returnData.push(toDataObject(unwrap(response)));
         }
         return [this.helpers.returnJsonArray(returnData)];
     }
@@ -466,8 +485,8 @@ async function runAutomatedNewsletter(ctx) {
     const automationMode = this.getNodeParameter('automationMode', i, 'preview');
     const isPreview = automationMode === 'preview';
     const isSendTest = automationMode === 'sendTest';
-    const productGroupsMap = (0, json_1.parseJson)(this.getNodeParameter('productGroupsMapJson', i), 'productGroupsMapJson');
-    const subjects = (0, json_1.parseJson)(this.getNodeParameter('subjectsJson', i), 'subjectsJson');
+    const productGroupsMap = (0, json_1.parseJson)(this.getNodeParameter('productGroupsMapJson', i), 'productGroupsMapJson', this.getNode());
+    const subjects = (0, json_1.parseJson)(this.getNodeParameter('subjectsJson', i), 'subjectsJson', this.getNode());
     const shuffleProducts = this.getNodeParameter('shuffleProducts', i);
     const maxProductsPerGroup = this.getNodeParameter('maxProductsPerGroup', i);
     const titleWordLimit = this.getNodeParameter('titleWordLimit', i);
@@ -483,22 +502,24 @@ async function runAutomatedNewsletter(ctx) {
         this.getNodeParameter('scheduleTime', i, '') ||
         '').trim();
     const postScheduleAction = this.getNodeParameter('postScheduleAction', i, 'none');
-    const segmentIds = (0, json_1.parseJson)(this.getNodeParameter('segmentIdsJsonAutomated', i, this.getNodeParameter('segmentIdsJson', i, '[]')), 'segmentIdsJsonAutomated') ?? [];
+    const segmentIds = (0, json_1.parseJson)(this.getNodeParameter('segmentIdsJsonAutomated', i, this.getNodeParameter('segmentIdsJson', i, '[]')), 'segmentIdsJsonAutomated', this.getNode()) ?? [];
     const bannerSource = this.getNodeParameter('bannerSource', i);
     const includeHtml = isPreview
         ? true
         : this.getNodeParameter('includeHtml', i, false);
-    const extraCompileParams = (0, json_1.parseJson)(this.getNodeParameter('extraCompileParamsJson', i, '{}'), 'extraCompileParamsJson') ?? {};
+    const extraCompileParams = (0, json_1.parseJson)(this.getNodeParameter('extraCompileParamsJson', i, '{}'), 'extraCompileParamsJson', this.getNode()) ?? {};
     if (!productGroupsMap || typeof productGroupsMap !== 'object' || Array.isArray(productGroupsMap)) {
-        throw new Error('Product Groups Map JSON must be an object of handlebarsKey → product_group_id');
+        throw new n8n_workflow_1.NodeOperationError(this.getNode(), 'Product Groups Map JSON must be an object of handlebarsKey → product_group_id');
     }
     if (!Array.isArray(subjects) || subjects.length < 1) {
-        throw new Error('Subjects JSON must be a non-empty array of strings');
+        throw new n8n_workflow_1.NodeOperationError(this.getNode(), 'Subjects JSON must be a non-empty array of strings');
     }
     const subject = String(subjects[Math.floor(Math.random() * subjects.length)]);
     const label = website?.trim() || `list ${listId}`;
     const compileParams = {
-        ...(typeof extraCompileParams === 'object' && extraCompileParams
+        ...(typeof extraCompileParams === 'object' &&
+            extraCompileParams &&
+            !Array.isArray(extraCompileParams)
             ? extraCompileParams
             : {}),
     };
@@ -515,10 +536,11 @@ async function runAutomatedNewsletter(ctx) {
                 options: JSON.stringify({}),
             },
         });
+        const unwrappedProducts = ctx.unwrap(productsRaw);
         const productsList = Array.isArray(productsRaw)
             ? productsRaw
-            : Array.isArray(ctx.unwrap(productsRaw))
-                ? ctx.unwrap(productsRaw)
+            : Array.isArray(unwrappedProducts)
+                ? unwrappedProducts
                 : [];
         const normalized = (0, products_1.normalizeProductGroup)(productsList, {
             titleWordLimit,
@@ -532,7 +554,7 @@ async function runAutomatedNewsletter(ctx) {
             imageHeight: productImageHeight,
         });
         if (normalized.length < 1) {
-            throw new Error(`${label}: insufficient products for group '${key}' (id ${groupId}) for NL ${subject}`);
+            throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label}: insufficient products for group '${key}' (id ${groupId}) for NL ${subject}`);
         }
         compileParams[key] = normalized;
         productCounts[key] = normalized.length;
@@ -541,7 +563,7 @@ async function runAutomatedNewsletter(ctx) {
         let bannerSrc = this.getNodeParameter('bannerSrc', i);
         const bannerUrl = this.getNodeParameter('bannerUrl', i);
         if (!bannerSrc?.trim() || !bannerUrl?.trim()) {
-            throw new Error(`${label}: banner src/url missing for NL ${subject}`);
+            throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label}: banner src/url missing for NL ${subject}`);
         }
         if (rewriteImagesViaCdn && website?.trim()) {
             const bannerImageResizeMode = this.getNodeParameter('bannerImageResizeMode', i, 'none');
@@ -575,17 +597,19 @@ async function runAutomatedNewsletter(ctx) {
             });
         }
         catch (error) {
-            throw new Error(`${label}: list.getProp(branding) failed for NL ${subject}: ${error instanceof Error ? error.message : String(error)}`);
+            throw new n8n_workflow_1.NodeApiError(this.getNode(), error, {
+                message: `${label}: list.getProp(branding) failed for NL ${subject}`,
+            });
         }
-        const brandRaw = ctx.unwrap(brandResponse) ?? brandResponse;
+        const brandRaw = (ctx.unwrap(brandResponse) ?? brandResponse);
         if (brandRaw && typeof brandRaw === 'object' && brandRaw.err) {
-            throw new Error(`${label}: list.getProp(branding) error for NL ${subject}: ${brandRaw.message || brandRaw.code || 'unknown error'}`);
+            throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label}: list.getProp(branding) error for NL ${subject}: ${String(brandRaw.message || brandRaw.code || 'unknown error')}`);
         }
         const brand = (0, branding_1.unwrapBrandingPayload)(brandRaw);
         const banners = (0, branding_1.extractBrandingBanners)(brand);
         const picked = (0, branding_1.pickBrandingBanner)(banners);
         if (!picked?.src) {
-            throw new Error(`${label}: list.getProp(branding) returned no banners for NL ${subject}`);
+            throw new n8n_workflow_1.NodeOperationError(this.getNode(), `${label}: list.getProp(branding) returned no banners for NL ${subject}`);
         }
         let bannerSrc = picked.src;
         // extractBrandingBanners already falls back empty href → branding.website.
@@ -617,10 +641,10 @@ async function runAutomatedNewsletter(ctx) {
             compile_params: compileParams,
         },
     });
-    const parsedData = ctx.unwrap(parsed) ?? parsed;
+    const parsedData = (ctx.unwrap(parsed) ?? parsed);
     const html = parsedData?.parsed_html ?? parsedData?.html;
     if (!html) {
-        throw new Error('Draft parse did not return parsed_html');
+        throw new n8n_workflow_1.NodeOperationError(this.getNode(), 'Draft parse did not return parsed_html');
     }
     if (isPreview || isSendTest) {
         const output = {
@@ -640,7 +664,7 @@ async function runAutomatedNewsletter(ctx) {
             ...(brandingBanners ? { branding_banners: brandingBanners } : {}),
         };
         if (isSendTest) {
-            const emails = (0, json_1.parseEmailList)(this.getNodeParameter('testEmails', i), 'Test Emails');
+            const emails = (0, json_1.parseEmailList)(this.getNodeParameter('testEmails', i), 'Test Emails', this.getNode());
             const sendTestResult = await ctx.newsmanRequest({
                 endpoint: 'newsletter',
                 method: 'sendTest',
@@ -675,9 +699,12 @@ async function runAutomatedNewsletter(ctx) {
     const createdData = ctx.unwrap(created);
     const newsletterId = typeof createdData === 'number' || typeof createdData === 'string'
         ? createdData
-        : createdData?.newsletter_id ?? createdData?.id;
+        : createdData && typeof createdData === 'object'
+            ? (createdData.newsletter_id ??
+                createdData.id)
+            : undefined;
     if (!newsletterId) {
-        throw new Error('newsletter.create did not return newsletter_id');
+        throw new n8n_workflow_1.NodeOperationError(this.getNode(), 'newsletter.create did not return newsletter_id');
     }
     if (Array.isArray(segmentIds) && segmentIds.length > 0) {
         await ctx.newsmanRequest({
@@ -729,7 +756,9 @@ async function runAutomatedNewsletter(ctx) {
         schedule_time: scheduleTime,
         schedule_result: ctx.unwrap(scheduleResult),
         post_schedule_action: postScheduleAction,
-        confirm_result: confirmResult === null ? null : ctx.unwrap(confirmResult),
+        confirm_result: confirmResult === null
+            ? null
+            : ctx.unwrap(confirmResult),
         product_counts: productCounts,
         draft_id: draftId,
         list_id: listId,

@@ -51,7 +51,7 @@ function buildStandardCdnUrl(options) {
     }
     host = stripWww(host);
     const hash = (0, crypto_1.createHash)('md5').update(`Newsman${host}`).digest('hex').slice(0, 5);
-    let cdn = `${cdnBase.replace(/\/$/, '')}/${hash}/${img.replace(/^\//, '')}`;
+    const cdn = `${cdnBase.replace(/\/$/, '')}/${hash}/${img.replace(/^\//, '')}`;
     const resizeMode = options.resizeMode || 'none';
     const query = buildResizeQuery(resizeMode, options.width, options.height);
     if (!query)

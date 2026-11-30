@@ -1,8 +1,13 @@
 import {
+  IDataObject,
   IExecuteFunctions,
   INodeExecutionData,
   INodeType,
   INodeTypeDescription,
+  JsonObject,
+  NodeApiError,
+  NodeConnectionTypes,
+  NodeOperationError,
 } from 'n8n-workflow';
 import { buildNewsmanProperties } from './descriptionProperties';
 import {
@@ -21,13 +26,18 @@ export class Newsman implements INodeType {
     name: 'newsman',
     group: ['transform'],
     version: 1,
+    subtitle: '={{$parameter["operation"]}}',
     description: 'Interact with NewsMAN API',
-    icon: 'file:newsman.icon.png',
+    icon: {
+      light: 'file:newsman.icon.svg',
+      dark: 'file:newsman.icon.dark.svg',
+    },
     defaults: {
       name: 'NewsMAN',
     },
-    inputs: ['main'],
-    outputs: ['main'],
+    usableAsTool: true,
+    inputs: [NodeConnectionTypes.Main],
+    outputs: [NodeConnectionTypes.Main],
     credentials: [
       {
         name: 'newsmanApi',
@@ -41,9 +51,25 @@ export class Newsman implements INodeType {
     const credentials = await this.getCredentials('newsmanApi');
 
     const items = this.getInputData();
-    const returnData = [];
+    const returnData: IDataObject[] = [];
 
-    const unwrap = (axiosResponse: any) => axiosResponse?.data ?? axiosResponse;
+    const unwrap = (axiosResponse: unknown): unknown => {
+      if (
+        axiosResponse &&
+        typeof axiosResponse === 'object' &&
+        'data' in axiosResponse
+      ) {
+        return (axiosResponse as { data: unknown }).data ?? axiosResponse;
+      }
+      return axiosResponse;
+    };
+
+    const toDataObject = (value: unknown): IDataObject => {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        return value as IDataObject;
+      }
+      return { data: value as IDataObject[keyof IDataObject] };
+    };
 
     const baseUrl = 'https://api.newsman.app/v2/';
     const authToken = `${credentials.userId}-${credentials.apiKey}`;
@@ -52,9 +78,9 @@ export class Newsman implements INodeType {
       endpoint: string;
       method: string;
       httpMethod: 'GET' | 'POST';
-      qs?: Record<string, any>;
-      body?: Record<string, any>;
-    }): Promise<any> => {
+      qs?: IDataObject;
+      body?: IDataObject;
+    }): Promise<unknown> => {
       const url = `${baseUrl}${options.endpoint}/${options.method}`;
 
       return await this.helpers.httpRequest({
@@ -121,16 +147,19 @@ export class Newsman implements INodeType {
             qs: { list_id: listId, email },
           });
 
-          const subscriber = Array.isArray(subscriberResponse)
-            ? subscriberResponse[0]
-            : subscriberResponse;
+          const subscriber = (
+            Array.isArray(subscriberResponse)
+              ? subscriberResponse[0]
+              : subscriberResponse
+          ) as IDataObject | undefined;
           const subscriberId =
             subscriber?.subscriber_id ??
             subscriber?.subscriberId ??
             subscriber?.id;
 
           if (!subscriberId) {
-            throw new Error(
+            throw new NodeOperationError(
+              this.getNode(),
               `Could not resolve subscriber_id for email '${email}' in list '${listId}'`,
             );
           }
@@ -156,7 +185,7 @@ export class Newsman implements INodeType {
 
           const firstname = firstnameRaw?.trim() ? firstnameRaw : null;
           const lastname = lastnameRaw?.trim() ? lastnameRaw : null;
-          const props = parseJson(propsJson, 'propsJson');
+          const props = parseJson(propsJson, 'propsJson', this.getNode());
 
           response = await newsmanRequest({
             endpoint: 'subscriber',
@@ -190,8 +219,13 @@ export class Newsman implements INodeType {
             'manualJson',
             'fromExpression',
           ] as const;
-          if (!allowedSources.includes(recipientsSourceRaw as any)) {
-            throw new Error(
+          if (
+            !allowedSources.includes(
+              recipientsSourceRaw as (typeof allowedSources)[number],
+            )
+          ) {
+            throw new NodeOperationError(
+              this.getNode(),
               'Recipients Source was not saved as a valid mode (often caused by using an expression on the dropdown). Clear the field, pick "From Previous Items" and connect the upstream node, or pick "From Expression (JSON Array)" and set the array there.',
             );
           }
@@ -226,15 +260,15 @@ export class Newsman implements INodeType {
           const paramsJson = this.getNodeParameter('paramsJson', i) as unknown;
           const accountId = this.getNodeParameter('accountId', i) as string;
 
-          const message: Record<string, any> = {
+          const message: IDataObject = {
             from_name: messageFromName,
             from_email: messageFromEmail,
             subject: messageSubject,
             html: messageHtml,
           };
-          const params = parseJson(paramsJson, 'paramsJson');
+          const params = parseJson(paramsJson, 'paramsJson', this.getNode());
 
-          let recipients: any = null;
+          let recipients: unknown = null;
           if (recipientsSource === 'fromInputItems') {
             const emailField = this.getNodeParameter(
               'recipientEmailField',
@@ -250,15 +284,16 @@ export class Newsman implements INodeType {
             ) as string;
 
             recipients = items.map((item, itemIndex) => {
-              const row = (item as any).json ?? {};
+              const row = (item.json ?? {}) as IDataObject;
               const email = row[emailField];
               if (!email) {
-                throw new Error(
+                throw new NodeOperationError(
+                  this.getNode(),
                   `Missing recipient email at input item ${itemIndex} using field '${emailField}'`,
                 );
               }
 
-              const recipient: Record<string, any> = { email };
+              const recipient: IDataObject = { email };
               if (nameField && row[nameField] !== undefined) {
                 recipient.name = row[nameField];
               }
@@ -272,13 +307,13 @@ export class Newsman implements INodeType {
               'recipientsExpression',
               i,
             ) as unknown;
-            recipients = parseJson(recipientsExpression, 'recipientsExpression');
+            recipients = parseJson(recipientsExpression, 'recipientsExpression', this.getNode());
           } else {
             const recipientsJson = this.getNodeParameter(
               'recipientsJson',
               i,
             ) as unknown;
-            recipients = parseJson(recipientsJson, 'recipientsJson');
+            recipients = parseJson(recipientsJson, 'recipientsJson', this.getNode());
           }
 
           if (
@@ -287,24 +322,29 @@ export class Newsman implements INodeType {
             !message.subject ||
             !message.html
           ) {
-            throw new Error(
+            throw new NodeOperationError(
+              this.getNode(),
               'messageSend requires From Name, From Email, Subject, and HTML',
             );
           }
           if (recipients === null) {
-            throw new Error('Recipients must be a valid JSON array');
+            throw new NodeOperationError(
+              this.getNode(),
+              'Recipients must be a valid JSON array',
+            );
           }
           if (!Array.isArray(recipients)) {
-            throw new Error(
+            throw new NodeOperationError(
+              this.getNode(),
               'Recipients must be an array of objects with at least "email"',
             );
           }
 
-          const body: Record<string, any> = {
+          const body: IDataObject = {
             list_id: listId,
             message,
-            recipients,
-            params: params ?? null,
+            recipients: recipients as IDataObject[],
+            params: (params as IDataObject | null) ?? null,
           };
           if (accountId?.trim()) body.account_id = accountId.trim();
 
@@ -348,7 +388,7 @@ export class Newsman implements INodeType {
 
           const firstname = firstnameRaw?.trim() ? firstnameRaw : null;
           const lastname = lastnameRaw?.trim() ? lastnameRaw : null;
-          const props = parseJson(propsJson, 'smsPropsJson');
+          const props = parseJson(propsJson, 'smsPropsJson', this.getNode());
 
           const smsSaveSubscribeResponse = await newsmanRequest({
             endpoint: 'sms',
@@ -411,10 +451,8 @@ export class Newsman implements INodeType {
             i,
           ) as string;
           const feedOptions =
-            parseJson(
-              this.getNodeParameter('feedOptionsJson', i) as unknown,
-              'feedOptionsJson',
-            ) ?? {};
+            parseJson(this.getNodeParameter('feedOptionsJson', i) as unknown,
+              'feedOptionsJson', this.getNode()) ?? {};
           response = await newsmanRequest({
             endpoint: 'feeds',
             method: 'getProductGroupProducts',
@@ -438,10 +476,8 @@ export class Newsman implements INodeType {
           const listId = this.getNodeParameter('listId', i) as number;
           const draftId = this.getNodeParameter('draftId', i) as string;
           const compileParams =
-            parseJson(
-              this.getNodeParameter('compileParamsJson', i) as unknown,
-              'compileParamsJson',
-            ) ?? {};
+            parseJson(this.getNodeParameter('compileParamsJson', i) as unknown,
+              'compileParamsJson', this.getNode()) ?? {};
           response = await newsmanRequest({
             endpoint: 'draft',
             method: 'getParseDraftHTMLHandlebars',
@@ -457,10 +493,8 @@ export class Newsman implements INodeType {
           const html = this.getNodeParameter('newsletterHtml', i) as string;
           const textRaw = this.getNodeParameter('newsletterText', i) as string;
           const newsletterProps =
-            parseJson(
-              this.getNodeParameter('newsletterPropsJson', i) as unknown,
-              'newsletterPropsJson',
-            ) ?? {};
+            parseJson(this.getNodeParameter('newsletterPropsJson', i) as unknown,
+              'newsletterPropsJson', this.getNode()) ?? {};
           const text = textRaw?.trim() ? textRaw : false;
           const created = await newsmanRequest({
             endpoint: 'newsletter',
@@ -524,12 +558,13 @@ export class Newsman implements INodeType {
             i,
           ) as string;
           const segmentIds =
-            parseJson(
-              this.getNodeParameter('segmentIdsJson', i) as unknown,
-              'segmentIdsJson',
-            ) ?? [];
+            parseJson(this.getNodeParameter('segmentIdsJson', i) as unknown,
+              'segmentIdsJson', this.getNode()) ?? [];
           if (!Array.isArray(segmentIds)) {
-            throw new Error('Segment IDs JSON must be an array');
+            throw new NodeOperationError(
+              this.getNode(),
+              'Segment IDs JSON must be an array',
+            );
           }
           response = await newsmanRequest({
             endpoint: 'newsletter',
@@ -542,10 +577,8 @@ export class Newsman implements INodeType {
           });
         } else if (operation === 'sendNewsletterTest') {
           const listId = this.getNodeParameter('listId', i) as number;
-          const emails = parseEmailList(
-            this.getNodeParameter('testEmails', i) as unknown,
-            'Test Emails',
-          );
+          const emails = parseEmailList(this.getNodeParameter('testEmails', i) as unknown,
+            'Test Emails', this.getNode());
           const subject = this.getNodeParameter('testSubject', i) as string;
           const html = this.getNodeParameter('testHtml', i) as string;
           const text = this.getNodeParameter('testText', i, '') as string;
@@ -568,10 +601,13 @@ export class Newsman implements INodeType {
             unwrap,
           });
       } else {
-        throw new Error(`Unsupported operation: ${operation}`);
+        throw new NodeOperationError(
+          this.getNode(),
+          `Unsupported operation: ${operation}`,
+        );
       }
 
-      returnData.push(unwrap(response));
+      returnData.push(toDataObject(unwrap(response)));
     }
 
     return [this.helpers.returnJsonArray(returnData)];
@@ -586,12 +622,12 @@ async function runAutomatedNewsletter(
       endpoint: string;
       method: string;
       httpMethod: 'GET' | 'POST';
-      qs?: Record<string, any>;
-      body?: Record<string, any>;
-    }) => Promise<any>;
-    unwrap: (value: any) => any;
+      qs?: IDataObject;
+      body?: IDataObject;
+    }) => Promise<unknown>;
+    unwrap: (value: unknown) => unknown;
   },
-): Promise<Record<string, any>> {
+): Promise<IDataObject> {
   const i = ctx.itemIndex;
   const listId = this.getNodeParameter('listId', i) as number;
   const draftId = this.getNodeParameter('draftId', i) as string;
@@ -602,14 +638,10 @@ async function runAutomatedNewsletter(
   ) as string;
   const isPreview = automationMode === 'preview';
   const isSendTest = automationMode === 'sendTest';
-  const productGroupsMap = parseJson(
-    this.getNodeParameter('productGroupsMapJson', i) as unknown,
-    'productGroupsMapJson',
-  );
-  const subjects = parseJson(
-    this.getNodeParameter('subjectsJson', i) as unknown,
-    'subjectsJson',
-  );
+  const productGroupsMap = parseJson(this.getNodeParameter('productGroupsMapJson', i) as unknown,
+    'productGroupsMapJson', this.getNode());
+  const subjects = parseJson(this.getNodeParameter('subjectsJson', i) as unknown,
+    'subjectsJson', this.getNode());
   const shuffleProducts = this.getNodeParameter(
     'shuffleProducts',
     i,
@@ -664,39 +696,44 @@ async function runAutomatedNewsletter(
         this.getNodeParameter('segmentIdsJson', i, '[]'),
       ) as unknown,
       'segmentIdsJsonAutomated',
+      this.getNode(),
     ) ?? [];
   const bannerSource = this.getNodeParameter('bannerSource', i) as string;
   const includeHtml = isPreview
     ? true
     : (this.getNodeParameter('includeHtml', i, false) as boolean);
   const extraCompileParams =
-    parseJson(
-      this.getNodeParameter('extraCompileParamsJson', i, '{}') as unknown,
-      'extraCompileParamsJson',
-    ) ?? {};
+    parseJson(this.getNodeParameter('extraCompileParamsJson', i, '{}') as unknown,
+      'extraCompileParamsJson', this.getNode()) ?? {};
 
   if (!productGroupsMap || typeof productGroupsMap !== 'object' || Array.isArray(productGroupsMap)) {
-    throw new Error(
+    throw new NodeOperationError(
+      this.getNode(),
       'Product Groups Map JSON must be an object of handlebarsKey → product_group_id',
     );
   }
   if (!Array.isArray(subjects) || subjects.length < 1) {
-    throw new Error('Subjects JSON must be a non-empty array of strings');
+    throw new NodeOperationError(
+      this.getNode(),
+      'Subjects JSON must be a non-empty array of strings',
+    );
   }
 
   const subject = String(subjects[Math.floor(Math.random() * subjects.length)]);
   const label = website?.trim() || `list ${listId}`;
 
-  const compileParams: Record<string, any> = {
-    ...(typeof extraCompileParams === 'object' && extraCompileParams
-      ? extraCompileParams
+  const compileParams: IDataObject = {
+    ...(typeof extraCompileParams === 'object' &&
+    extraCompileParams &&
+    !Array.isArray(extraCompileParams)
+      ? (extraCompileParams as IDataObject)
       : {}),
   };
-  const productCounts: Record<string, number> = {};
+  const productCounts: IDataObject = {};
   let brandingBanners: Array<{ src: string; href: string }> | undefined;
 
   for (const [key, groupId] of Object.entries(
-    productGroupsMap as Record<string, any>,
+    productGroupsMap as IDataObject,
   )) {
     const productsRaw = await ctx.newsmanRequest({
       endpoint: 'feeds',
@@ -708,10 +745,11 @@ async function runAutomatedNewsletter(
         options: JSON.stringify({}),
       },
     });
-    const productsList = Array.isArray(productsRaw)
+    const unwrappedProducts = ctx.unwrap(productsRaw);
+    const productsList: unknown[] = Array.isArray(productsRaw)
       ? productsRaw
-      : Array.isArray(ctx.unwrap(productsRaw))
-        ? ctx.unwrap(productsRaw)
+      : Array.isArray(unwrappedProducts)
+        ? unwrappedProducts
         : [];
 
     const normalized = normalizeProductGroup(productsList, {
@@ -727,12 +765,13 @@ async function runAutomatedNewsletter(
     });
 
     if (normalized.length < 1) {
-      throw new Error(
+      throw new NodeOperationError(
+        this.getNode(),
         `${label}: insufficient products for group '${key}' (id ${groupId}) for NL ${subject}`,
       );
     }
 
-    compileParams[key] = normalized;
+    compileParams[key] = normalized as IDataObject[];
     productCounts[key] = normalized.length;
   }
 
@@ -740,7 +779,10 @@ async function runAutomatedNewsletter(
     let bannerSrc = this.getNodeParameter('bannerSrc', i) as string;
     const bannerUrl = this.getNodeParameter('bannerUrl', i) as string;
     if (!bannerSrc?.trim() || !bannerUrl?.trim()) {
-      throw new Error(`${label}: banner src/url missing for NL ${subject}`);
+      throw new NodeOperationError(
+        this.getNode(),
+        `${label}: banner src/url missing for NL ${subject}`,
+      );
     }
     if (rewriteImagesViaCdn && website?.trim()) {
       const bannerImageResizeMode = this.getNodeParameter(
@@ -772,7 +814,7 @@ async function runAutomatedNewsletter(
   } else if (bannerSource === 'brandfetch') {
     // NewsMAN v2 list.getProp?prop_name=branding via the same Bearer credentials
     // as the rest of this node. Value "brandfetch" kept for saved-workflow compat.
-    let brandResponse: any;
+    let brandResponse: unknown;
     try {
       brandResponse = await ctx.newsmanRequest({
         endpoint: 'list',
@@ -784,18 +826,20 @@ async function runAutomatedNewsletter(
         },
       });
     } catch (error) {
-      throw new Error(
-        `${label}: list.getProp(branding) failed for NL ${subject}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
+      throw new NodeApiError(this.getNode(), error as JsonObject, {
+        message: `${label}: list.getProp(branding) failed for NL ${subject}`,
+      });
     }
 
-    const brandRaw = ctx.unwrap(brandResponse) ?? brandResponse;
+    const brandRaw = (ctx.unwrap(brandResponse) ?? brandResponse) as
+      | IDataObject
+      | null
+      | undefined;
     if (brandRaw && typeof brandRaw === 'object' && brandRaw.err) {
-      throw new Error(
+      throw new NodeOperationError(
+        this.getNode(),
         `${label}: list.getProp(branding) error for NL ${subject}: ${
-          brandRaw.message || brandRaw.code || 'unknown error'
+          String(brandRaw.message || brandRaw.code || 'unknown error')
         }`,
       );
     }
@@ -804,7 +848,8 @@ async function runAutomatedNewsletter(
     const banners = extractBrandingBanners(brand);
     const picked = pickBrandingBanner(banners);
     if (!picked?.src) {
-      throw new Error(
+      throw new NodeOperationError(
+        this.getNode(),
         `${label}: list.getProp(branding) returned no banners for NL ${subject}`,
       );
     }
@@ -854,14 +899,17 @@ async function runAutomatedNewsletter(
       compile_params: compileParams,
     },
   });
-  const parsedData = ctx.unwrap(parsed) ?? parsed;
+  const parsedData = (ctx.unwrap(parsed) ?? parsed) as IDataObject | undefined;
   const html = parsedData?.parsed_html ?? parsedData?.html;
   if (!html) {
-    throw new Error('Draft parse did not return parsed_html');
+    throw new NodeOperationError(
+      this.getNode(),
+      'Draft parse did not return parsed_html',
+    );
   }
 
   if (isPreview || isSendTest) {
-    const output: Record<string, any> = {
+    const output: IDataObject = {
       mode: isSendTest ? 'sendTest' : 'preview',
       subject,
       html,
@@ -879,10 +927,8 @@ async function runAutomatedNewsletter(
     };
 
     if (isSendTest) {
-      const emails = parseEmailList(
-        this.getNodeParameter('testEmails', i) as unknown,
-        'Test Emails',
-      );
+      const emails = parseEmailList(this.getNodeParameter('testEmails', i) as unknown,
+        'Test Emails', this.getNode());
       const sendTestResult = await ctx.newsmanRequest({
         endpoint: 'newsletter',
         method: 'sendTest',
@@ -896,7 +942,9 @@ async function runAutomatedNewsletter(
         },
       });
       output.test_emails = emails;
-      output.send_test_result = ctx.unwrap(sendTestResult);
+      output.send_test_result = ctx.unwrap(
+        sendTestResult,
+      ) as IDataObject[keyof IDataObject];
     }
 
     return output;
@@ -920,9 +968,15 @@ async function runAutomatedNewsletter(
   const newsletterId =
     typeof createdData === 'number' || typeof createdData === 'string'
       ? createdData
-      : createdData?.newsletter_id ?? createdData?.id;
+      : createdData && typeof createdData === 'object'
+        ? ((createdData as IDataObject).newsletter_id ??
+          (createdData as IDataObject).id)
+        : undefined;
   if (!newsletterId) {
-    throw new Error('newsletter.create did not return newsletter_id');
+    throw new NodeOperationError(
+      this.getNode(),
+      'newsletter.create did not return newsletter_id',
+    );
   }
 
   if (Array.isArray(segmentIds) && segmentIds.length > 0) {
@@ -954,7 +1008,7 @@ async function runAutomatedNewsletter(
     },
   });
 
-  let confirmResult: any = null;
+  let confirmResult: unknown = null;
   if (postScheduleAction === 'sendConfirm') {
     confirmResult = await ctx.newsmanRequest({
       endpoint: 'newsletter',
@@ -971,14 +1025,17 @@ async function runAutomatedNewsletter(
     });
   }
 
-  const output: Record<string, any> = {
+  const output: IDataObject = {
     mode: 'schedule',
     subject,
     newsletter_id: newsletterId,
     schedule_time: scheduleTime,
-    schedule_result: ctx.unwrap(scheduleResult),
+    schedule_result: ctx.unwrap(scheduleResult) as IDataObject[keyof IDataObject],
     post_schedule_action: postScheduleAction,
-    confirm_result: confirmResult === null ? null : ctx.unwrap(confirmResult),
+    confirm_result:
+      confirmResult === null
+        ? null
+        : (ctx.unwrap(confirmResult) as IDataObject[keyof IDataObject]),
     product_counts: productCounts,
     draft_id: draftId,
     list_id: listId,

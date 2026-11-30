@@ -2,7 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseJson = parseJson;
 exports.parseEmailList = parseEmailList;
-function parseJson(value, fieldName) {
+const n8n_workflow_1 = require("n8n-workflow");
+function parseJson(value, fieldName, node) {
     if (value === null || value === undefined)
         return null;
     if (typeof value === 'object')
@@ -14,22 +15,22 @@ function parseJson(value, fieldName) {
         return JSON.parse(trimmed);
     }
     catch (error) {
-        throw new Error(`Invalid JSON for '${fieldName}'. ${error.message}`);
+        throw new n8n_workflow_1.NodeOperationError(node, `Invalid JSON for '${fieldName}'. ${error.message}`);
     }
 }
 /** Accepts "a@x.com, b@y.com", JSON array string, or string[]. */
-function parseEmailList(value, fieldName) {
+function parseEmailList(value, fieldName, node) {
     if (Array.isArray(value)) {
         return value.map((v) => String(v).trim()).filter(Boolean);
     }
     const trimmed = String(value ?? '').trim();
     if (!trimmed) {
-        throw new Error(`${fieldName} is required (one or more email addresses)`);
+        throw new n8n_workflow_1.NodeOperationError(node, `${fieldName} is required (one or more email addresses)`);
     }
     if (trimmed.startsWith('[')) {
-        const parsed = parseJson(trimmed, fieldName);
+        const parsed = parseJson(trimmed, fieldName, node);
         if (!Array.isArray(parsed) || parsed.length < 1) {
-            throw new Error(`${fieldName} must be a non-empty email array`);
+            throw new n8n_workflow_1.NodeOperationError(node, `${fieldName} must be a non-empty email array`);
         }
         return parsed.map((v) => String(v).trim()).filter(Boolean);
     }

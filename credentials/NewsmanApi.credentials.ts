@@ -9,6 +9,10 @@ export class NewsmanApi implements ICredentialType {
   name = 'newsmanApi';
   displayName = 'NewsMAN API';
   documentationUrl = 'https://api.newsman.app/docs/en';
+  icon = {
+    light: 'file:../nodes/Newsman/newsman.icon.svg',
+    dark: 'file:../nodes/Newsman/newsman.icon.dark.svg',
+  } as const;
 
   properties: INodeProperties[] = [
     {
